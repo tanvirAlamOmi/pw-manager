@@ -32,10 +32,29 @@
           Only AES-256-GCM encrypted <code>vault.enc</code> is stored in your private GitHub repo.
           Your Master Password never leaves this device.
         </p>
+
+        <div class="oauth-box stack">
+          <label id="setup-worker-field" class="field">
+            <span>OAuth Worker URL</span>
+            <input id="setup-worker-url" type="url" placeholder="https://pw-store-oauth.your-subdomain.workers.dev" />
+          </label>
+          <button type="button" id="btn-github-oauth" class="btn btn-github">
+            Sign in with GitHub
+          </button>
+          <p id="oauth-status" class="muted hidden"></p>
+          <p id="oauth-error" class="error-text hidden"></p>
+        </div>
+
+        <div class="divider-text"><span>or configure manually with a PAT</span></div>
+
         <form id="form-setup" class="stack">
           <label class="field">
             <span>GitHub Username / Owner</span>
             <input id="setup-owner" type="text" required placeholder="e.g. johndoe" autocomplete="username" />
+          </label>
+          <label id="setup-repo-select-field" class="field hidden">
+            <span>Choose Private Repository</span>
+            <select id="setup-repo-select"></select>
           </label>
           <label class="field">
             <span>Private Repository Name</span>
@@ -52,8 +71,8 @@
             </label>
           </div>
           <label class="field">
-            <span>Fine-Grained PAT (Contents: Read &amp; Write)</span>
-            <input id="setup-pat" type="password" required placeholder="github_pat_..." />
+            <span>Access Token (GitHub OAuth or Fine-Grained PAT)</span>
+            <input id="setup-pat" type="password" required placeholder="github_pat_... or filled via GitHub Sign-In" />
           </label>
           <button type="submit" class="btn btn-primary">Save &amp; Continue</button>
         </form>

@@ -1,7 +1,18 @@
 import { encryptVault, decryptVault, generatePassword } from './crypto.js';
-import { pullVault, pushVault, loadCachedVault } from './github.js';
+import {
+  pullVault,
+  pushVault,
+  loadCachedVault,
+  fetchOAuthClientId,
+  exchangeOAuthCode,
+  fetchGitHubUser,
+  fetchUserRepos,
+} from './github.js';
+import { OAUTH_WORKER_URL } from './oauth-config.js';
 
 const CONFIG_KEY = 'pw_store_sync_cfg';
+const WORKER_KEY = 'pw_store_oauth_worker';
+const OAUTH_PENDING_KEY = 'pw_store_oauth_pending';
 const AUTO_LOCK_MS = 5 * 60 * 1000;
 
 const state = {
@@ -47,12 +58,17 @@ function showView(name) {
   if (name === 'unlock' && state.cfg) {
     $('unlock-repo-label').textContent = `Repo: ${state.cfg.owner}/${state.cfg.repo} (${state.cfg.branch})`;
   }
-  if (name === 'setup' && state.cfg) {
-    $('setup-owner').value = state.cfg.owner || '';
-    $('setup-repo').value = state.cfg.repo || '';
-    $('setup-branch').value = state.cfg.branch || 'main';
-    $('setup-path').value = state.cfg.path || 'vault.enc';
-    $('setup-pat').value = state.cfg.pat || '';
+  if (name === 'setup') {
+    const workerUrl = getWorkerUrl();
+    $('setup-worker-field').classList.toggle('hidden', Boolean(OAUTH_WORKER_URL));
+    $('setup-worker-url').value = workerUrl;
+    if (state.cfg) {
+      $('setup-owner').value = state.cfg.owner || '';
+      $('setup-repo').value = state.cfg.repo || '';
+      $('setup-branch').value = state.cfg.branch || 'main';
+      $('setup-path').value = state.cfg.path || 'vault.enc';
+      $('setup-pat').value = state.cfg.pat || '';
+    }
   }
 }
 
@@ -342,4 +358,157 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
 
-showView(state.cfg ? 'unlock' : 'setup');
+function getWorkerUrl() {
+  const paramUrl = new URLSearchParams(window.location.search).get('worker');
+  if (paramUrl) {
+    localStorage.setItem(WORKER_KEY, paramUrl.trim());
+    return paramUrl.trim();
+  }
+  return OAUTH_WORKER_URL || localStorage.getItem(WORKER_KEY) || '';
+}
+
+function populateRepoSelect(repos) {
+  const select = $('setup-repo-select');
+  const field = $('setup-repo-select-field');
+  if (!repos || repos.length === 0) {
+    field.classList.add('hidden');
+    return;
+  }
+
+  const sorted = [...repos].sort((a, b) => Number(b.private) - Number(a.private));
+  select.innerHTML = '';
+  const placeholder = document.createElement('option');
+  placeholder.value = '';
+  placeholder.textContent = '-- Select a repository --';
+  select.appendChild(placeholder);
+
+  for (const r of sorted) {
+    const opt = document.createElement('option');
+    opt.value = r.name;
+    opt.dataset.branch = r.default_branch || 'main';
+    opt.textContent = `${r.name}${r.private ? ' (private)' : ' (public)'}`;
+    select.appendChild(opt);
+  }
+  field.classList.remove('hidden');
+
+  const currentRepo = $('setup-repo').value.trim();
+  if (currentRepo) {
+    select.value = currentRepo;
+  }
+}
+
+$('setup-repo-select').addEventListener('change', (e) => {
+  const opt = e.target.selectedOptions[0];
+  if (!opt || !opt.value) return;
+  $('setup-repo').value = opt.value;
+  if (opt.dataset.branch) {
+    $('setup-branch').value = opt.dataset.branch;
+  }
+});
+
+$('btn-github-oauth').addEventListener('click', async () => {
+  const errEl = $('oauth-error');
+  const statusEl = $('oauth-status');
+  errEl.classList.add('hidden');
+
+  const workerUrl = ($('setup-worker-url').value || getWorkerUrl()).trim();
+  if (!workerUrl) {
+    errEl.textContent = 'Enter your Cloudflare OAuth Worker URL first.';
+    errEl.classList.remove('hidden');
+    return;
+  }
+
+  localStorage.setItem(WORKER_KEY, workerUrl);
+  const btn = $('btn-github-oauth');
+  btn.disabled = true;
+  statusEl.textContent = 'Connecting to GitHub...';
+  statusEl.classList.remove('hidden');
+
+  try {
+    const clientId = await fetchOAuthClientId(workerUrl);
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    const oauthState = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+    const redirectUri = `${window.location.origin}${window.location.pathname}`;
+
+    sessionStorage.setItem(OAUTH_PENDING_KEY, JSON.stringify({ state: oauthState, workerUrl }));
+
+    const authUrl = new URL('https://github.com/login/oauth/authorize');
+    authUrl.searchParams.set('client_id', clientId);
+    authUrl.searchParams.set('redirect_uri', redirectUri);
+    authUrl.searchParams.set('scope', 'repo');
+    authUrl.searchParams.set('state', oauthState);
+
+    window.location.href = authUrl.toString();
+  } catch (err) {
+    btn.disabled = false;
+    statusEl.classList.add('hidden');
+    errEl.textContent = err.message;
+    errEl.classList.remove('hidden');
+  }
+});
+
+async function handleOAuthCallback() {
+  const params = new URLSearchParams(window.location.search);
+  const code = params.get('code');
+  const returnedState = params.get('state');
+  const oauthErr = params.get('error_description') || params.get('error');
+
+  if (!code && !oauthErr) {
+    return false;
+  }
+
+  const cleanUrl = `${window.location.origin}${window.location.pathname}`;
+  window.history.replaceState({}, document.title, cleanUrl);
+  showView('setup');
+
+  const statusEl = $('oauth-status');
+  const errEl = $('oauth-error');
+
+  if (oauthErr) {
+    errEl.textContent = `GitHub Sign-In cancelled: ${oauthErr}`;
+    errEl.classList.remove('hidden');
+    return true;
+  }
+
+  let pending = null;
+  try {
+    pending = JSON.parse(sessionStorage.getItem(OAUTH_PENDING_KEY) || 'null');
+    sessionStorage.removeItem(OAUTH_PENDING_KEY);
+  } catch {
+    pending = null;
+  }
+
+  if (!pending || !pending.state || pending.state !== returnedState) {
+    errEl.textContent = 'GitHub Sign-In state mismatch. Please try again.';
+    errEl.classList.remove('hidden');
+    return true;
+  }
+
+  statusEl.textContent = 'Completing GitHub Sign-In...';
+  statusEl.classList.remove('hidden');
+
+  try {
+    const token = await exchangeOAuthCode(pending.workerUrl, code, cleanUrl);
+    const [user, repos] = await Promise.all([fetchGitHubUser(token), fetchUserRepos(token)]);
+
+    $('setup-owner').value = user.login || '';
+    $('setup-pat').value = token;
+    populateRepoSelect(repos);
+
+    statusEl.textContent = `Signed in as @${user.login}. Select your vault repo and click Save & Continue.`;
+    showToast(`Signed in as @${user.login}`);
+  } catch (err) {
+    statusEl.classList.add('hidden');
+    errEl.textContent = err.message;
+    errEl.classList.remove('hidden');
+  }
+
+  return true;
+}
+
+(async () => {
+  const handledOAuth = await handleOAuthCallback();
+  if (!handledOAuth) {
+    showView(state.cfg ? 'unlock' : 'setup');
+  }
+})();

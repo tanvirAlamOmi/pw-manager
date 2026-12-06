@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pw-store-v1';
+const CACHE_NAME = 'pw-store-v3';
 const ASSETS = [
   './',
   './index.html',
@@ -6,6 +6,7 @@ const ASSETS = [
   './app.js',
   './crypto.js',
   './github.js',
+  './oauth-config.js',
   './manifest.webmanifest',
   './icon.svg',
 ];
@@ -28,8 +29,8 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
-  // Never cache GitHub API requests
-  if (url.hostname === 'api.github.com') {
+  // Never cache non-GET requests or external API/OAuth calls
+  if (event.request.method !== 'GET' || url.origin !== self.location.origin) {
     return;
   }
   event.respondWith(

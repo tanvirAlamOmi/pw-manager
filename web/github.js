@@ -121,3 +121,53 @@ export async function loadCachedVault() {
   });
 }
 
+function normalizeWorkerUrl(workerUrl) {
+  return String(workerUrl || '').trim().replace(/\/+$/, '');
+}
+
+export async function fetchOAuthClientId(workerUrl) {
+  const base = normalizeWorkerUrl(workerUrl);
+  if (!base) throw new Error('OAuth Worker URL is required.');
+  const res = await fetch(`${base}/client-id`);
+  const data = await res.json();
+  if (!res.ok || !data.client_id) {
+    throw new Error(data.error || 'Failed to read GitHub Client ID from OAuth Worker.');
+  }
+  return data.client_id;
+}
+
+export async function exchangeOAuthCode(workerUrl, code, redirectUri) {
+  const base = normalizeWorkerUrl(workerUrl);
+  if (!base) throw new Error('OAuth Worker URL is required.');
+  const res = await fetch(`${base}/token`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code, redirect_uri: redirectUri }),
+  });
+  const data = await res.json();
+  if (!res.ok || !data.access_token) {
+    throw new Error(data.error_description || data.error || 'GitHub OAuth token exchange failed.');
+  }
+  return data.access_token;
+}
+
+export async function fetchGitHubUser(token) {
+  const res = await fetch('https://api.github.com/user', { headers: headers(token) });
+  if (!res.ok) {
+    throw new Error(`Failed to fetch GitHub user (${res.status}).`);
+  }
+  return res.json();
+}
+
+export async function fetchUserRepos(token) {
+  const res = await fetch(
+    'https://api.github.com/user/repos?per_page=100&sort=updated&affiliation=owner',
+    { headers: headers(token) }
+  );
+  if (!res.ok) {
+    throw new Error(`Failed to list GitHub repositories (${res.status}).`);
+  }
+  return res.json();
+}
+
+
