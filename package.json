@@ -1,0 +1,18 @@
+{
+  "name": "pw-store",
+  "version": "1.0.0",
+  "description": "Zero-knowledge, cross-device password manager with Node.js CLI and PWA synced to a private GitHub repository",
+  "type": "module",
+  "bin": {
+    "pw-store": "./bin/pw-store.js"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "serve": "node bin/pw-store.js serve"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "license": "MIT"
+}
+

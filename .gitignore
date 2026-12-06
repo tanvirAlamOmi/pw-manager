@@ -1,0 +1,6 @@
+node_modules/
+.env
+*.enc
+config.json
+.DS_Store
+

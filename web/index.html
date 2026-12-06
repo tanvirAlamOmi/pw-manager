@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#111827" />
+  <title>pw-store — Zero-Knowledge Password Manager</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <img src="./icon.svg" alt="" class="brand-icon" />
+        <span>pw-store</span>
+        <span id="status-badge" class="badge hidden"></span>
+      </div>
+      <div id="topbar-actions" class="topbar-actions hidden">
+        <button id="btn-sync" class="btn btn-ghost btn-sm" title="Sync with GitHub">Sync</button>
+        <button id="btn-settings" class="btn btn-ghost btn-sm" title="GitHub Settings">Settings</button>
+        <button id="btn-lock" class="btn btn-danger btn-sm">Lock</button>
+      </div>
+    </header>
+
+    <main class="main-content">
+      <!-- Setup / GitHub Sync View -->
+      <section id="view-setup" class="card hidden">
+        <h1>Connect Private GitHub Vault</h1>
+        <p class="muted">
+          Only AES-256-GCM encrypted <code>vault.enc</code> is stored in your private GitHub repo.
+          Your Master Password never leaves this device.
+        </p>
+        <form id="form-setup" class="stack">
+          <label class="field">
+            <span>GitHub Username / Owner</span>
+            <input id="setup-owner" type="text" required placeholder="e.g. johndoe" autocomplete="username" />
+          </label>
+          <label class="field">
+            <span>Private Repository Name</span>
+            <input id="setup-repo" type="text" required placeholder="e.g. my-pw-vault" />
+          </label>
+          <div class="row-2">
+            <label class="field">
+              <span>Branch</span>
+              <input id="setup-branch" type="text" value="main" required />
+            </label>
+            <label class="field">
+              <span>Vault File Path</span>
+              <input id="setup-path" type="text" value="vault.enc" required />
+            </label>
+          </div>
+          <label class="field">
+            <span>Fine-Grained PAT (Contents: Read &amp; Write)</span>
+            <input id="setup-pat" type="password" required placeholder="github_pat_..." />
+          </label>
+          <button type="submit" class="btn btn-primary">Save &amp; Continue</button>
+        </form>
+      </section>
+
+      <!-- Unlock View -->
+      <section id="view-unlock" class="card hidden">
+        <h1>Unlock Vault</h1>
+        <p id="unlock-repo-label" class="muted"></p>
+        <form id="form-unlock" class="stack">
+          <label class="field">
+            <span>Master Password</span>
+            <div class="input-group">
+              <input id="unlock-password" type="password" required placeholder="Enter Master Password" autocomplete="current-password" />
+              <button type="button" id="btn-toggle-unlock-pw" class="btn btn-ghost btn-sm">Show</button>
+            </div>
+          </label>
+          <p id="unlock-error" class="error-text hidden"></p>
+          <button type="submit" id="btn-unlock-submit" class="btn btn-primary">Unlock</button>
+        </form>
+        <div class="divider"></div>
+        <button id="btn-edit-config" class="btn btn-ghost btn-sm">Change GitHub Repo / Token</button>
+      </section>
+
+      <!-- Vault View -->
+      <section id="view-vault" class="hidden">
+        <div class="vault-toolbar">
+          <input id="search-input" type="search" placeholder="Search title, username, URL..." class="search-box" />
+          <button id="btn-add-entry" class="btn btn-primary">+ Add</button>
+        </div>
+        <div id="entries-list" class="entries-list"></div>
+        <p id="empty-state" class="muted center hidden">No matching entries yet. Tap "+ Add" to store your first password.</p>
+      </section>
+    </main>
+
+    <!-- Add / Edit Entry Modal -->
+    <div id="modal-entry" class="modal hidden" role="dialog" aria-modal="true">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h2 id="modal-title">Add Password</h2>
+          <button type="button" id="btn-close-modal" class="btn btn-ghost btn-sm">✕</button>
+        </div>
+        <form id="form-entry" class="stack">
+          <input type="hidden" id="entry-id" />
+          <label class="field">
+            <span>Title *</span>
+            <input id="entry-title" type="text" required placeholder="e.g. Gmail, GitHub, Bank" />
+          </label>
+          <label class="field">
+            <span>Username / Email</span>
+            <input id="entry-username" type="text" placeholder="you@example.com" />
+          </label>
+          <label class="field">
+            <span>Password *</span>
+            <div class="input-group">
+              <input id="entry-password" type="text" required autocomplete="off" />
+              <button type="button" id="btn-gen-pw" class="btn btn-ghost btn-sm">Generate</button>
+            </div>
+          </label>
+          <div class="gen-controls">
+            <span>Length: <strong id="gen-len-val">20</strong></span>
+            <input id="gen-len" type="range" min="12" max="32" value="20" />
+          </div>
+          <label class="field">
+            <span>URL</span>
+            <input id="entry-url" type="url" placeholder="https://example.com" />
+          </label>
+          <label class="field">
+            <span>Notes</span>
+            <textarea id="entry-notes" rows="2" placeholder="Optional recovery notes..."></textarea>
+          </label>
+          <p id="entry-error" class="error-text hidden"></p>
+          <div class="modal-actions">
+            <button type="button" id="btn-cancel-modal" class="btn btn-ghost">Cancel</button>
+            <button type="submit" id="btn-save-entry" class="btn btn-primary">Save &amp; Sync</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div id="toast" class="toast hidden"></div>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
